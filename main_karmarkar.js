@@ -1,5 +1,8 @@
 import { solve } from './karmarkar-solver.js';
-import { CYTOSCAPE_INTERACTION_OPTIONS } from './graph-config.js';
+import {
+    CYTOSCAPE_HIGHLIGHT_STYLE,
+    CYTOSCAPE_INTERACTION_OPTIONS,
+} from './graph-config.js';
 
 document.addEventListener('DOMContentLoaded', () => { 
     // --- Referências do DOM e Event Listeners ---
@@ -176,7 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 { selector: '.path-edge', style: { 'line-color': '#ff6347', 'width': 2, 'target-arrow-shape': 'triangle', 'target-arrow-color': '#ff6347', 'curve-style': 'bezier' } },
                 { selector: '#s0', style: { 'background-color': 'green', 'shape': 'star', 'width': 20, 'height': 20, 'label': 'Início', 'font-size': '14px', 'color': 'green', 'text-valign': 'bottom' } },
                 { selector: `#s${result.steps.length - 1}`, style: { 'background-color': 'red', 'shape': 'diamond', 'width': 20, 'height': 20, 'label': 'Ótimo', 'font-size': '14px', 'color': 'red', 'text-valign': 'bottom' } },
-                { selector: '.highlight', style: { 'border-width': 4, 'border-color': 'blue' } }
+                { selector: '.highlight', style: CYTOSCAPE_HIGHLIGHT_STYLE }
             ],
             layout: { name: 'preset' },
             ...CYTOSCAPE_INTERACTION_OPTIONS,
