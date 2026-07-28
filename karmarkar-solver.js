@@ -1,123 +1,365 @@
-// --- Funções Auxiliares de Álgebra Linear ---
-function vectorSubtract(a, b) { return a.map((val, i) => val - b[i]); }
-function vectorAdd(a, b) { return a.map((val, i) => val + b[i]); }
-function scaleVector(vec, scalar) { return vec.map(val => val * scalar); }
-function dotProduct(a, b) { return a.reduce((sum, val, i) => sum + val * b[i], 0); }
-function matrixVectorMultiply(mat, vec) { return mat.map(row => dotProduct(row, vec)); }
+const MAX_ITERATIONS = 100;
+const STEP_FRACTION = 0.5;
+const NUMERICAL_TOLERANCE = 1e-8;
+const FEASIBILITY_TOLERANCE = 1e-6;
 
-function invertMatrix(M) {
-    const n = M.length;
-    if (n === 0 || M.some(row => row.length !== n)) return null;
-    const augmented = M.map((row, i) => [...row, ...Array(n).fill(0).map((_, j) => (i === j ? 1 : 0))]);
-    for (let i = 0; i < n; i++) {
-        let pivotRow = i;
-        for (let j = i + 1; j < n; j++) {
-            if (Math.abs(augmented[j][i]) > Math.abs(augmented[pivotRow][i])) {
-                pivotRow = j;
-            }
-        }
-        [augmented[i], augmented[pivotRow]] = [augmented[pivotRow], augmented[i]];
-        const pivot = augmented[i][i];
-        if (Math.abs(pivot) < 1e-9) return null;
-        for (let j = i; j < 2 * n; j++) augmented[i][j] /= pivot;
-        for (let j = 0; j < n; j++) {
-            if (i !== j) {
-                const factor = augmented[j][i];
-                for (let k = i; k < 2 * n; k++) augmented[j][k] -= factor * augmented[i][k];
-            }
-        }
-    }
-    return augmented.map(row => row.slice(n));
+function vectorSubtract(a, b) {
+    return a.map((value, index) => value - b[index]);
 }
 
-// Função principal do solver
-export function solve(C, A, b, numVars) {
-    const steps = [];
-    const numConstraints = A.length;
-    
-    // Verificação explícita para o caso visualizável.
-    if (numVars !== 2 || numConstraints !== 2) {
-        return { success: false, message: "Esta visualização funciona apenas para problemas com 2 variáveis e 2 restrições.", steps };
+function vectorAdd(a, b) {
+    return a.map((value, index) => value + b[index]);
+}
+
+function scaleVector(vector, scalar) {
+    return vector.map(value => value * scalar);
+}
+
+function dotProduct(a, b) {
+    return a.reduce((sum, value, index) => sum + value * b[index], 0);
+}
+
+function vectorNorm(vector) {
+    return Math.sqrt(dotProduct(vector, vector));
+}
+
+function matrixVectorMultiply(matrix, vector) {
+    return matrix.map(row => dotProduct(row, vector));
+}
+
+function invertMatrix(matrix) {
+    const size = matrix.length;
+    if (size === 0 || matrix.some(row => row.length !== size)) {
+        return null;
     }
 
-    const numTotalVars = numVars + numConstraints;
-    
-    const A_std = A.map((row, i) => {
-        const slackRow = Array(numConstraints).fill(0);
-        slackRow[i] = 1;
-        return [...row, ...slackRow];
-    });
-    const C_std = [...C, ...Array(numConstraints).fill(0)];
+    const augmented = matrix.map((row, rowIndex) => [
+        ...row,
+        ...Array.from({ length: size }, (_, columnIndex) =>
+            rowIndex === columnIndex ? 1 : 0
+        ),
+    ]);
 
-    let x_current = Array(numTotalVars).fill(0.1);
-    for (let i = 0; i < numConstraints; i++) {
-        const s_val = b[i] - dotProduct(A[i], x_current.slice(0, numVars));
-        if (s_val <= 0) {
-            return { success: false, message: "Não foi possível encontrar um ponto inicial viável.", steps };
-        }
-        x_current[numVars + i] = s_val;
-    }
-    steps.push({ type: 'point', point: x_current.slice(0, 2), iteration: 0 });
-
-    const MAX_ITERATIONS = 50; 
-    const a = 0.5; // Fator de passo para estabilidade
-    const tolerance = 1e-7;
-
-    for (let k = 0; k < MAX_ITERATIONS; k++) {
-        const D = Array(numTotalVars).fill(0).map(() => Array(numTotalVars).fill(0));
-        x_current.forEach((val, i) => {
-            D[i][i] = Math.max(val, 1e-9); // Proteção contra valores nulos
-        });
-
-        const A_hat = A_std.map(row => row.map((val, j) => val * D[j][j]));
-        const c_hat = matrixVectorMultiply(D, C_std);
-        const A_hat_T = A_hat[0].map((_, colIndex) => A_hat.map(row => row[colIndex]));
-        
-        const M = A_hat.map(row => matrixVectorMultiply(A_hat_T, row));
-        const M_inv = invertMatrix(M);
-
-        if (!M_inv) {
-            return { success: false, message: "Erro de cálculo (matriz singular). As restrições podem ser linearmente dependentes.", steps };
-        }
-        
-        const v = matrixVectorMultiply(A_hat, c_hat);
-        const y = matrixVectorMultiply(M_inv, v);
-        const AT_y = matrixVectorMultiply(A_hat_T, y);
-        const c_p = vectorSubtract(c_hat, AT_y); // gradiente projetado no espaço transformado
-        
-        const d_x = matrixVectorMultiply(D, c_p); // direção de busca no espaço original
-        
-        if (Math.sqrt(dotProduct(d_x, d_x)) < tolerance) break; 
-
-        let max_alpha = Infinity;
-        for (let i = 0; i < numTotalVars; i++) {
-            if (d_x[i] < -tolerance) { 
-                max_alpha = Math.min(max_alpha, -x_current[i] / d_x[i]);
+    for (let column = 0; column < size; column++) {
+        let pivotRow = column;
+        for (let row = column + 1; row < size; row++) {
+            if (Math.abs(augmented[row][column]) >
+                Math.abs(augmented[pivotRow][column])) {
+                pivotRow = row;
             }
         }
-        
-        if (!isFinite(max_alpha)) {
-             return { success: false, message: "Problema ilimitado na direção encontrada.", steps };
+
+        [augmented[column], augmented[pivotRow]] =
+            [augmented[pivotRow], augmented[column]];
+
+        const pivot = augmented[column][column];
+        if (Math.abs(pivot) < NUMERICAL_TOLERANCE) {
+            return null;
         }
 
-        const step_length = a * max_alpha;
-        x_current = vectorAdd(x_current, scaleVector(d_x, step_length));
-        steps.push({ type: 'point', point: x_current.slice(0, 2), iteration: k + 1 });
-        
-        if (step_length < tolerance) break;
+        for (let index = column; index < 2 * size; index++) {
+            augmented[column][index] /= pivot;
+        }
+
+        for (let row = 0; row < size; row++) {
+            if (row === column) {
+                continue;
+            }
+
+            const factor = augmented[row][column];
+            for (let index = column; index < 2 * size; index++) {
+                augmented[row][index] -=
+                    factor * augmented[column][index];
+            }
+        }
     }
 
-    const solutionVars = {};
-    for (let i = 0; i < numVars; i++) {
-        solutionVars[`x${i+1}`] = parseFloat(x_current[i].toFixed(3));
+    return augmented.map(row => row.slice(size));
+}
+
+function validateProblem(objective, constraints, limits, variableCount) {
+    if (variableCount !== 2 || constraints.length !== 2) {
+        return "Esta demonstração acadêmica aceita exatamente 2 variáveis e 2 restrições.";
     }
+
+    if (objective.length !== variableCount ||
+        limits.length !== constraints.length ||
+        constraints.some(row => row.length !== variableCount)) {
+        return "As dimensões da função objetivo e das restrições são incompatíveis.";
+    }
+
+    const values = [
+        ...objective,
+        ...limits,
+        ...constraints.flat(),
+    ];
+    if (values.some(value => !Number.isFinite(value))) {
+        return "Todos os coeficientes devem ser números finitos.";
+    }
+
+    if (limits.some(value => value < 0)) {
+        return "Os valores do lado direito das restrições devem ser não negativos.";
+    }
+
+    return null;
+}
+
+function calculateSlacks(constraints, limits, variables) {
+    return constraints.map((row, index) =>
+        limits[index] - dotProduct(row, variables)
+    );
+}
+
+function findStrictlyFeasiblePoint(constraints, limits, variableCount) {
+    let initialValue = 0.1;
+
+    for (let attempt = 0; attempt < 60; attempt++) {
+        const variables = Array(variableCount).fill(initialValue);
+        const slacks = calculateSlacks(constraints, limits, variables);
+
+        if (slacks.every(value => value > NUMERICAL_TOLERANCE)) {
+            return [...variables, ...slacks];
+        }
+
+        initialValue /= 2;
+    }
+
+    return null;
+}
+
+function isFeasible(constraints, limits, variables) {
+    if (variables.some(value => value < -FEASIBILITY_TOLERANCE)) {
+        return false;
+    }
+
+    return constraints.every((row, index) =>
+        dotProduct(row, variables) <=
+        limits[index] + FEASIBILITY_TOLERANCE
+    );
+}
+
+function createNextPoint(
+    currentPoint,
+    direction,
+    initialStep,
+    constraints,
+    limits,
+    variableCount
+) {
+    let step = initialStep;
+
+    for (let attempt = 0; attempt < 30; attempt++) {
+        const candidate = vectorAdd(
+            currentPoint,
+            scaleVector(direction, step)
+        );
+        const variables = candidate.slice(0, variableCount);
+        const slacks = calculateSlacks(constraints, limits, variables);
+
+        if (variables.every(value => value > 0) &&
+            slacks.every(value => value > 0)) {
+            return {
+                point: [...variables, ...slacks],
+                step,
+            };
+        }
+
+        step /= 2;
+    }
+
+    return null;
+}
+
+export function solve(objective, constraints, limits, variableCount) {
+    const steps = [];
+    const validationError = validateProblem(
+        objective,
+        constraints,
+        limits,
+        variableCount
+    );
+
+    if (validationError) {
+        return { success: false, message: validationError, steps };
+    }
+
+    const constraintCount = constraints.length;
+    const totalVariableCount = variableCount + constraintCount;
+
+    const standardConstraints = constraints.map((row, rowIndex) => {
+        const slackColumns = Array(constraintCount).fill(0);
+        slackColumns[rowIndex] = 1;
+        return [...row, ...slackColumns];
+    });
+    const standardObjective = [
+        ...objective,
+        ...Array(constraintCount).fill(0),
+    ];
+
+    let currentPoint = findStrictlyFeasiblePoint(
+        constraints,
+        limits,
+        variableCount
+    );
+    if (!currentPoint) {
+        return {
+            success: false,
+            message: "Não foi possível encontrar um ponto inicial estritamente viável.",
+            steps,
+        };
+    }
+
+    steps.push({
+        type: "point",
+        point: currentPoint.slice(0, variableCount),
+        iteration: 0,
+    });
+
+    let converged = false;
+
+    for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+        const diagonal = currentPoint.map(value =>
+            Math.max(value, NUMERICAL_TOLERANCE)
+        );
+
+        const scaledConstraints = standardConstraints.map(row =>
+            row.map((value, column) => value * diagonal[column])
+        );
+        const scaledObjective = standardObjective.map(
+            (value, index) => value * diagonal[index]
+        );
+        const scaledConstraintsTranspose = scaledConstraints[0].map(
+            (_, column) => scaledConstraints.map(row => row[column])
+        );
+
+        // A_hat * A_hat^T deve ser quadrada: uma linha e uma coluna
+        // para cada restrição. A implementação anterior produzia uma
+        // matriz 2 x 4 e tentava invertê-la.
+        const normalMatrix = scaledConstraints.map(row =>
+            scaledConstraints.map(otherRow =>
+                dotProduct(row, otherRow)
+            )
+        );
+        const inverseNormalMatrix = invertMatrix(normalMatrix);
+
+        if (!inverseNormalMatrix) {
+            return {
+                success: false,
+                message: "Não foi possível continuar: o sistema numérico tornou-se singular.",
+                steps,
+            };
+        }
+
+        const projectedRightSide = matrixVectorMultiply(
+            scaledConstraints,
+            scaledObjective
+        );
+        const lagrangeMultipliers = matrixVectorMultiply(
+            inverseNormalMatrix,
+            projectedRightSide
+        );
+        const projectedComponent = matrixVectorMultiply(
+            scaledConstraintsTranspose,
+            lagrangeMultipliers
+        );
+        const projectedGradient = vectorSubtract(
+            scaledObjective,
+            projectedComponent
+        );
+        const direction = projectedGradient.map(
+            (value, index) => value * diagonal[index]
+        );
+
+        if (vectorNorm(projectedGradient) < NUMERICAL_TOLERANCE) {
+            converged = true;
+            break;
+        }
+
+        let maximumStep = Infinity;
+        for (let index = 0; index < totalVariableCount; index++) {
+            if (direction[index] < 0) {
+                maximumStep = Math.min(
+                    maximumStep,
+                    -currentPoint[index] / direction[index]
+                );
+            }
+        }
+
+        if (!Number.isFinite(maximumStep)) {
+            return {
+                success: false,
+                message: "O problema é ilimitado na direção encontrada.",
+                steps,
+            };
+        }
+
+        const previousVariables = currentPoint.slice(0, variableCount);
+        const next = createNextPoint(
+            currentPoint,
+            direction,
+            STEP_FRACTION * maximumStep,
+            constraints,
+            limits,
+            variableCount
+        );
+
+        if (!next) {
+            return {
+                success: false,
+                message: "Não foi possível manter um ponto interior durante a iteração.",
+                steps,
+            };
+        }
+
+        currentPoint = next.point;
+        const variables = currentPoint.slice(0, variableCount);
+
+        steps.push({
+            type: "point",
+            point: variables,
+            iteration: iteration + 1,
+        });
+
+        const displacement = vectorNorm(
+            vectorSubtract(variables, previousVariables)
+        );
+        if (displacement < FEASIBILITY_TOLERANCE ||
+            next.step < NUMERICAL_TOLERANCE) {
+            converged = true;
+            break;
+        }
+    }
+
+    const variables = currentPoint.slice(0, variableCount);
+    if (!converged) {
+        return {
+            success: false,
+            message: `O método não convergiu após ${MAX_ITERATIONS} iterações.`,
+            steps,
+        };
+    }
+
+    if (!isFeasible(constraints, limits, variables)) {
+        return {
+            success: false,
+            message: "A aproximação final não atende às restrições dentro da tolerância numérica.",
+            steps,
+        };
+    }
+
+    const solutionVariables = Object.fromEntries(
+        variables.map((value, index) => [
+            `x${index + 1}`,
+            Number(value.toFixed(3)),
+        ])
+    );
 
     return {
         success: true,
         solution: {
-            variables: solutionVars,
-            zValue: parseFloat(dotProduct(C, x_current.slice(0, numVars)).toFixed(3))
+            variables: solutionVariables,
+            zValue: Number(dotProduct(objective, variables).toFixed(3)),
         },
-        steps
+        steps,
     };
 }

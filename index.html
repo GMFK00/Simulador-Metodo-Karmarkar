@@ -10,18 +10,18 @@
     <div class="container">
         <header>
             <h1>Resolvedor com Método de Ponto Interior (Karmarkar)</h1>
-            <p>Este app resolve problemas de programação linear de <strong>maximização</strong> com restrições do tipo <strong>&le;</strong>.</p>
+            <p>Esta demonstração acadêmica resolve problemas de <strong>maximização</strong> com duas variáveis, duas restrições do tipo <strong>&le;</strong> e variáveis não negativas.</p>
         </header>
 
         <main class="config-panel">
             <h2>1. Configuração do Problema</h2>
             <div class="form-group">
-                <label for="num-vars">Número de Variáveis (ex: x1, x2):</label>
-                <input type="number" id="num-vars" value="2" min="1">
+                <label for="num-vars">Número de variáveis:</label>
+                <input type="number" id="num-vars" value="2" min="2" max="2" readonly>
             </div>
             <div class="form-group">
-                <label for="num-constraints">Número de Restrições:</label>
-                <input type="number" id="num-constraints" value="2" min="1">
+                <label for="num-constraints">Número de restrições:</label>
+                <input type="number" id="num-constraints" value="2" min="2" max="2" readonly>
             </div>
             <button id="btn-generate-fields">Gerar Campos</button>
             <button id="btn-random-fill" class="hidden">Preencher Aleatório</button>
