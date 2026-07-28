@@ -1,4 +1,5 @@
 import { solve } from './karmarkar-solver.js';
+import { CYTOSCAPE_INTERACTION_OPTIONS } from './graph-config.js';
 
 document.addEventListener('DOMContentLoaded', () => { 
     // --- Referências do DOM e Event Listeners ---
@@ -178,10 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 { selector: '.highlight', style: { 'border-width': 4, 'border-color': 'blue' } }
             ],
             layout: { name: 'preset' },
-            zoomingEnabled: true,
-            userZoomingEnabled: true,
-            panningEnabled: true,
-            userPanningEnabled: true,
+            ...CYTOSCAPE_INTERACTION_OPTIONS,
         });
 
         // Lógica do Slider
@@ -317,4 +315,4 @@ document.addEventListener('DOMContentLoaded', () => {
         numConstraintsInput.value = 2;
         document.querySelectorAll('.invalid-input').forEach(el => el.classList.remove('invalid-input'));
     }
-}); 
+});
